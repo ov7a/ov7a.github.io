@@ -53,6 +53,8 @@ jobs:
             --exclude '##?$'
 
       - name: Check TG ids
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd website
           bundle exec ruby .github/workflows/check_tg_ids.rb

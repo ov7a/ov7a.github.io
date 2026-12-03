@@ -7,18 +7,31 @@ require 'yaml'
 
 CHANNEL = 'minutkaprosvescheniya'
 REPO = ENV['GITHUB_REPOSITORY']
+ATTEMPTS = 3
+
+def with_retries(url)
+  attempt = 1
+  begin
+    yield
+  rescue => e
+    raise if attempt >= ATTEMPTS
+    puts "WARN: #{url} failed (#{e.message}), retrying (#{attempt}/#{ATTEMPTS})"
+    sleep 5 * attempt
+    attempt += 1
+    retry
+  end
+end
 
 def get_changed_files()
   event = JSON.parse(File.read(ENV['GITHUB_EVENT_PATH']))
   commit_shas = event['commits'].map { |c| c['id'] }
   abort "No commits found in push event!" if commit_shas.empty?
+  headers = ENV['GITHUB_TOKEN'] ? {"Authorization" => "Bearer #{ENV['GITHUB_TOKEN']}"} : {}
   files = []
   commit_shas.each do |sha|
-    URI.open("https://api.github.com/repos/#{REPO}/commits/#{sha}") do |r|
-      abort "Failed to fetch changes in commits, code: #{r.status[0]}" unless r.status[0] == "200"
-      commit_data = JSON.parse(r.read)
-      files.concat(commit_data['files'].map { |f| f['filename'] })
-    end
+    url = "https://api.github.com/repos/#{REPO}/commits/#{sha}"
+    commit_data = with_retries(url) { URI.open(url, headers) { |r| JSON.parse(r.read) } }
+    files.concat(commit_data['files'].map { |f| f['filename'] })
   end
 
   files.uniq.select { |f| f =~ /.*_posts\/.*\.md\z/i }
@@ -35,18 +48,17 @@ end
 
 def fetch_posts(tg_id)
   url = "https://t.me/s/#{CHANNEL}/#{tg_id}"
-  html = URI.open(url) do |r|
-    code = r.status[0]
-    unless code == "200"
-      puts "WARN: failed to fetch #{url}: HTTP #{code}"
-      return {tg_id => nil}
-    end
-    r.read
+  with_retries(url) do
+    posts = parse_posts(URI.open(url) { |r| r.read })
+    raise "no messages on the page" if posts.empty?
+    posts
   end
+end
 
+def parse_posts(html)
   doc = Nokogiri::HTML(html)
 
-  messages = doc.css('div.tgme_widget_message').map do |message_div|
+  doc.css('div.tgme_widget_message').map do |message_div|
     id = message_div['data-post'].split("/")[-1].to_i
 
     text_container = message_div.at_css('div.tgme_widget_message_bubble > div.tgme_widget_message_text')
@@ -56,6 +68,7 @@ def fetch_posts(tg_id)
     text = text_container.text.strip
 
     lines = text.split("\n").reject(&:empty?)
+    next nil if lines.empty?
     tags = lines[0].split(",").map { |t| t.strip.delete_prefix("#")} || []
     title = lines[1] || ""
 
@@ -127,6 +140,7 @@ def main()
 
   tg_posts = fetch_all_tg_posts(posts.map{ |p| p["tg_id"].to_i })
   puts "fetched #{tg_posts.keys}"
+  abort "No TG posts fetched, can't check ids!" if tg_posts.empty?
 
   errors = posts.map {|p| check_post(p, tg_posts) }.select { |e| e != nil }
   if errors.empty?
