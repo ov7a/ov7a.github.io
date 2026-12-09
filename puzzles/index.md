@@ -23,6 +23,7 @@ number: "00"
 * №48, [Фрукты, 09.10.2026](https://t.me/interoves/589)
 * №52, [Вершки и корешки, 13.10.2026](https://t.me/interoves/598) — был [топ-1](https://t.me/interoves/753)!
 * №66, [Салаты, 27.10.2026](https://t.me/interoves/653)
+* №100, [Уронили..., 30.11.2026](https://interoves.com/salad/100/) — снова топ-1! И его [продолжение](https://interoves.com/salad/101/).
 
 Ну и в порядке безумия — 3D-салатики:
 * [Куб в кубе](cube.html)
